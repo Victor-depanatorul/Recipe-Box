@@ -51,7 +51,8 @@ public class CommentsController : Controller
             return NotFound();
         }
 
-        ViewBag.CanModify = CanModify(comment);
+        ViewBag.CanEdit = CanEdit(comment);
+        ViewBag.CanDelete = CanDelete(comment);
         return View(comment);
     }
 
@@ -121,7 +122,7 @@ public class CommentsController : Controller
             return NotFound();
         }
 
-        if (!CanModify(comment))
+        if (!CanEdit(comment))
         {
             return Forbid();
         }
@@ -152,7 +153,7 @@ public class CommentsController : Controller
         }
 
         // Verificarea se face și la POST: cererea poate fi trimisă direct, fără să treacă prin pagina de editare
-        if (!CanModify(commentToUpdate))
+        if (!CanEdit(commentToUpdate))
         {
             return Forbid();
         }
@@ -199,7 +200,7 @@ public class CommentsController : Controller
             return NotFound();
         }
 
-        if (!CanModify(comment))
+        if (!CanDelete(comment))
         {
             return Forbid();
         }
@@ -216,7 +217,7 @@ public class CommentsController : Controller
         var comment = await _context.Comments.FindAsync(id);
         if (comment != null)
         {
-            if (!CanModify(comment))
+            if (!CanDelete(comment))
             {
                 return Forbid();
             }
@@ -234,10 +235,15 @@ public class CommentsController : Controller
     }
 
     // Doar autorul comentariului (sau un administrator) îl poate edita sau șterge
-    private bool CanModify(Comment comment)
+    private bool CanDelete(Comment comment)
     {
         return comment.UserId != null && comment.UserId == _userManager.GetUserId(User)
                || User.IsInRole("Admin");
+    }
+
+    private bool CanEdit(Comment comment)
+    {
+        return comment.UserId != null && comment.UserId == _userManager.GetUserId(User);
     }
 
 }
