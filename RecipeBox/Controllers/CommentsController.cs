@@ -234,13 +234,14 @@ public class CommentsController : Controller
         return _context.Comments.Any(e => e.Id == id);
     }
 
-    // Doar autorul comentariului (sau un administrator) îl poate edita sau șterge
+    // Autorul comentariului sau un administrator îl poate șterge
     private bool CanDelete(Comment comment)
     {
         return comment.UserId != null && comment.UserId == _userManager.GetUserId(User)
                || User.IsInRole("Admin");
     }
 
+    // Doar autorul comentariului îl poate edita (nici administratorul)
     private bool CanEdit(Comment comment)
     {
         return comment.UserId != null && comment.UserId == _userManager.GetUserId(User);

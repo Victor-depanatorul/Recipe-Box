@@ -78,11 +78,15 @@
         <div class="card-body">
             <p class="mb-1" style="white-space: pre-line">@comment.Content</p>
             <small class="text-muted">@(comment.User?.UserName ?? "necunoscut") · @comment.CreatedAt.ToString("dd.MM.yyyy HH:mm")</small>
-            @* Edit/Delete apar doar la comentariile proprii (verificarea reală se face în CommentsController) *@
-            @if (comment.UserId != null && comment.UserId == ViewBag.CurrentUserId || ViewBag.IsAdmin)
+            @* Edit doar pentru autor, Delete pentru autor sau administrator (verificarea reală se face în CommentsController) *@
+            @{ bool isAuthor = comment.UserId != null && comment.UserId == ViewBag.CurrentUserId; }
+            @if (isAuthor || ViewBag.IsAdmin == true)
             {
                 <div class="mt-1">
-                    <a asp-controller="Comments" asp-action="Edit" asp-route-id="@comment.Id">Editează</a> |
+                    @if (isAuthor)
+                    {
+                        <a asp-controller="Comments" asp-action="Edit" asp-route-id="@comment.Id">Editează</a> <text>|</text>
+                    }
                     <a asp-controller="Comments" asp-action="Delete" asp-route-id="@comment.Id">Șterge</a>
                 </div>
             }

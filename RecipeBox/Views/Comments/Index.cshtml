@@ -34,11 +34,15 @@
             </td>
             <td>
                 <a asp-action="Details" asp-route-id="@item.Id">Details</a>
-                @* Edit/Delete apar doar la comentariile proprii (verificarea reală se face în controller) *@
-                @if (item.UserId != null && item.UserId == ViewBag.CurrentUserId || ViewBag.IsAdmin)
+                @* Edit doar pentru autor, Delete pentru autor sau administrator (verificarea reală se face în controller) *@
+                @{ bool isAuthor = item.UserId != null && item.UserId == ViewBag.CurrentUserId; }
+                @if (isAuthor)
                 {
                     <text>|</text>
                     <a asp-action="Edit" asp-route-id="@item.Id">Edit</a>
+                }
+                @if (isAuthor || ViewBag.IsAdmin == true)
+                {
                     <text>|</text>
                     <a asp-action="Delete" asp-route-id="@item.Id">Delete</a>
                 }
