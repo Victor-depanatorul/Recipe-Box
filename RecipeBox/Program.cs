@@ -42,6 +42,10 @@ else
 }
 
 app.UseHttpsRedirection();
+
+// Fișierele încărcate în wwwroot/images și wwwroot/videos sunt create la rulare, deci nu apar în lista
+// generată la build pe care o folosește MapStaticAssets; UseStaticFiles le servește direct din wwwroot
+app.UseStaticFiles();
 app.UseRouting();
 
 app.UseAuthorization();

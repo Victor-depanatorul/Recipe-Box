@@ -13,5 +13,13 @@ namespace RecipeBox.Models
         public string? About { get; set; }
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+        // Un utilizator poate publica mai multe retete
+        public virtual ICollection<Recipe> Recipes { get; set; }
+            = new List<Recipe>();
+
+        // Un utilizator poate posta mai multe comentarii
+        public virtual ICollection<Comment> Comments { get; set; }
+            = new List<Comment>();
     }
 }

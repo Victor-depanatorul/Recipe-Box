@@ -1,0 +1,16 @@
+@model RecipeBox.Models.Comment
+
+@{
+    ViewData["Title"] = "Șterge comentariul";
+}
+
+<h1>Șterge comentariul</h1>
+<h3>Sigur vrei să ștergi acest comentariu? Acțiunea nu poate fi anulată.</h3>
+<hr />
+<partial name="_CommentInfo" model="Model" />
+
+<form asp-action="Delete">
+    <input type="hidden" asp-for="Id" />
+    <input type="submit" value="Șterge" class="btn btn-danger" /> |
+    <a asp-action="Index">Înapoi la listă</a>
+</form>

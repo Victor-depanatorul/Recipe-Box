@@ -1,0 +1,13 @@
+@model RecipeBox.Models.Recipe
+@* Partial View: informațiile de bază ale unei rețete (folosit în Index.cshtml și Show.cshtml) *@
+@if (Model.ImageUrl != null)
+{
+    <img src="@Model.ImageUrl" alt="@Model.Title" class="card-img-top" style="height: 250px; object-fit: cover" />
+}
+<div class="card-body">
+    <span class="badge bg-secondary">@Model.Category?.Name</span>
+    <h3 class="card-title mt-2">@Model.Title</h3>
+    <p class="card-text text-muted mb-0">
+        @Model.PrepTimeMinutes min · @Model.Servings porții · adăugată la @Model.CreatedAt.ToString("dd.MM.yyyy") de @(Model.User?.UserName ?? "autor necunoscut")
+    </p>
+</div>
