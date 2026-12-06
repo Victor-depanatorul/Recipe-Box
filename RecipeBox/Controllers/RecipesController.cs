@@ -17,9 +17,9 @@ namespace RecipeBox.Controllers
         private readonly IWebHostEnvironment _env;
 
         // UserManager oferă id-ul utilizatorului autentificat: _userManager.GetUserId(User)
-        private readonly UserManager<IdentityUser> _userManager;
+        private readonly UserManager<ApplicationUser> _userManager;
 
-        public RecipesController(ApplicationDbContext context, IWebHostEnvironment env, UserManager<IdentityUser> userManager)
+        public RecipesController(ApplicationDbContext context, IWebHostEnvironment env, UserManager<ApplicationUser> userManager)
         {
             db = context;
             _env = env;
@@ -81,7 +81,7 @@ namespace RecipeBox.Controllers
 
         // Formularul de adăugare; lista categoriilor se trimite prin proprietatea Categ
         // Doar utilizatorii autentificați pot adăuga rețete
-        [Authorize]
+        [Authorize(Roles = "User,Admin")]
         public async Task<IActionResult> New()
         {
             Recipe recipe = new Recipe();
@@ -94,7 +94,7 @@ namespace RecipeBox.Controllers
         [HttpPost]
         [ValidateAntiForgeryToken]
         [RequestSizeLimit(MaxVideoSize + MaxImageSize)]
-        [Authorize]
+        [Authorize(Roles = "User,Admin")]
         public async Task<IActionResult> New(Recipe recipe, IFormFile? Image, IFormFile? Video)
         {
             // Autorul se preia din contul autentificat, niciodată din formular:
@@ -133,7 +133,7 @@ namespace RecipeBox.Controllers
 
         // GET: Recipes/Edit/5
         // Formularul de editare, completat cu datele existente
-        [Authorize]
+        [Authorize(Roles = "User,Admin")]
         public async Task<IActionResult> Edit(int? id)
         {
             if (id == null)
@@ -167,7 +167,7 @@ namespace RecipeBox.Controllers
         [HttpPost]
         [ValidateAntiForgeryToken]
         [RequestSizeLimit(MaxVideoSize + MaxImageSize)]
-        [Authorize]
+        [Authorize(Roles = "User,Admin")]
         public async Task<IActionResult> Edit(int id,
             [Bind("Id,Title,Description,PrepTimeMinutes,Servings,CategoryId,VideoEmbedUrl,IngredientsText")] Recipe recipe,
             IFormFile? Image, IFormFile? Video, bool RemoveImage, bool RemoveVideo)
@@ -282,7 +282,7 @@ namespace RecipeBox.Controllers
         // Ștergerea se face doar prin POST, din formularul aflat în Show
         [HttpPost]
         [ValidateAntiForgeryToken]
-        [Authorize]
+        [Authorize(Roles = "User,Admin")]
         public async Task<IActionResult> Delete(int id)
         {
             Recipe? recipe = await db.Recipes.FindAsync(id);

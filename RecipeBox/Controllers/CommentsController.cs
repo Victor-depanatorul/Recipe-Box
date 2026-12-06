@@ -11,9 +11,9 @@ namespace RecipeBox.Controllers;
 public class CommentsController : Controller
 {
     private readonly ApplicationDbContext _context;
-    private readonly UserManager<IdentityUser> _userManager;
+    private readonly UserManager<ApplicationUser> _userManager;
 
-    public CommentsController(ApplicationDbContext context, UserManager<IdentityUser> userManager)
+    public CommentsController(ApplicationDbContext context, UserManager<ApplicationUser> userManager)
     {
         _context = context;
         _userManager = userManager;
@@ -58,7 +58,7 @@ public class CommentsController : Controller
 
     // GET: COMMENTS/Create?recipeId=5
     // Un comentariu se adaugă doar pentru o rețetă anume, din butonul de pe pagina rețetei
-    [Authorize]
+    [Authorize(Roles = "User,Admin")]
     public async Task<IActionResult> Create(int? recipeId)
     {
         if (recipeId == null)
@@ -82,7 +82,7 @@ public class CommentsController : Controller
     // Din formular vin doar textul și rețeta; autorul și data se setează aici
     [HttpPost]
     [ValidateAntiForgeryToken]
-    [Authorize]
+    [Authorize(Roles = "User,Admin")]
     public async Task<IActionResult> Create([Bind("Content,RecipeId")] Comment comment)
     {
         comment.UserId = _userManager.GetUserId(User);
@@ -108,7 +108,7 @@ public class CommentsController : Controller
     }
 
     // GET: COMMENTS/Edit/5
-    [Authorize]
+    [Authorize(Roles = "User,Admin")]
     public async Task<IActionResult> Edit(int? id)
     {
         if (id == null)
@@ -136,7 +136,7 @@ public class CommentsController : Controller
     // Se poate modifica doar textul: rețeta, autorul și data nu se preiau din formular
     [HttpPost]
     [ValidateAntiForgeryToken]
-    [Authorize]
+    [Authorize(Roles = "User,Admin")]
     public async Task<IActionResult> Edit(int id, [Bind("Id,Content")] Comment comment)
     {
         if (id != comment.Id)
@@ -183,7 +183,7 @@ public class CommentsController : Controller
     }
 
     // GET: COMMENTS/Delete/5
-    [Authorize]
+    [Authorize(Roles = "User,Admin")]
     public async Task<IActionResult> Delete(int? id)
     {
         if (id == null)
@@ -211,7 +211,7 @@ public class CommentsController : Controller
     // POST: COMMENTS/Delete/5
     [HttpPost, ActionName("Delete")]
     [ValidateAntiForgeryToken]
-    [Authorize]
+    [Authorize(Roles = "User,Admin")]
     public async Task<IActionResult> DeleteConfirmed(int? id)
     {
         var comment = await _context.Comments.FindAsync(id);

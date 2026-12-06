@@ -8,10 +8,7 @@
     <h2 class="alert @ViewBag.Alert p-3 rounded-3 text-center mb-4">@ViewBag.Message</h2>
 }
 
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <h1>Rețete</h1>
-    <a class="btn btn-primary" asp-controller="Recipes" asp-action="New">Adaugă rețetă</a>
-</div>
+<h1 class="mb-3">Rețete</h1>
 
 @if (ViewBag.Recipes.Count == 0)
 {
