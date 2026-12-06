@@ -10,4 +10,7 @@
     <p class="card-text text-muted mb-0">
         @Model.PrepTimeMinutes min · @Model.Servings porții · adăugată la @Model.CreatedAt.ToString("dd.MM.yyyy") de @(Model.User?.UserName ?? "autor necunoscut")
     </p>
+    <p class="card-text mt-2">
+        Număr de voturi: @Model.Votes.Count
+    </p>
 </div>

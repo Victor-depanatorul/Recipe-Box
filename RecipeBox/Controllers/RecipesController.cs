@@ -27,16 +27,64 @@ namespace RecipeBox.Controllers
         }
 
         // Afișarea tuturor rețetelor, cele mai recente primele, împreună cu categoria fiecăreia
-        public async Task<IActionResult> Index()
+        public async Task<IActionResult> Index(string sort = "recent", int page = 1)
         {
-            var recipes = await db.Recipes
-                                  .Include(r => r.Category)
-                                  .Include(r => r.User)
-                                  .OrderByDescending(r => r.CreatedAt)
-                                  .ToListAsync();
-            ViewBag.Recipes = recipes;
+            int pageSize = 6;
 
-            // Mesajul trimis prin TempData din New, Edit sau Delete (request-ul anterior)
+            // Validarea criteriului de sortare
+            if (sort != "popular")
+            {
+                sort = "recent";
+            }
+
+            // Construirea interogarii
+            var recipes = db.Recipes
+                            .Include(r => r.Category)
+                            .Include(r => r.User)
+                            .Include(r => r.Votes);
+
+            // Calcularea numarului total de pagini
+            int totalRecipes = await recipes.CountAsync();
+            int totalPages = (int)Math.Ceiling((double)totalRecipes / pageSize);
+
+            // Validarea numarului paginii
+            if (page < 1)
+            {
+                page = 1;
+            }
+
+            if (page > totalPages && totalPages > 0)
+            {
+                page = totalPages;
+            }
+
+            // Sortarea si paginarea retetelor
+            if (sort == "popular")
+            {
+                ViewBag.Recipes = await recipes
+                    .OrderByDescending(r => r.Votes.Count())
+                    .ThenByDescending(r => r.CreatedAt)
+                    .ThenByDescending(r => r.Id)
+                    .Skip((page - 1) * pageSize)
+                    .Take(pageSize)
+                    .ToListAsync();
+            }
+            else
+            {
+                ViewBag.Recipes = await recipes
+                    .OrderByDescending(r => r.CreatedAt)
+                    .ThenByDescending(r => r.Id)
+                    .Skip((page - 1) * pageSize)
+                    .Take(pageSize)
+                    .ToListAsync();
+            }
+
+            ViewBag.CurrentPage = page;
+            ViewBag.TotalPages = totalPages;
+            ViewBag.CurrentSort = sort;
+            ViewBag.CurrentUserId = _userManager.GetUserId(User);
+
+            // Mesajul trimis prin TempData din New, Edit sau Delete
             if (TempData.ContainsKey("message"))
             {
                 ViewBag.Message = TempData["message"];
@@ -52,6 +100,7 @@ namespace RecipeBox.Controllers
             Recipe? recipe = await db.Recipes
                                      .Include(r => r.Category)
                                      .Include(r => r.User)
+                                     .Include(r => r.Votes)
                                      .Include(r => r.Ingredients.OrderBy(i => i.Id))
                                      // comentariile rețetei, fiecare cu autorul lui
                                      .Include(r => r.Comments.OrderByDescending(c => c.CreatedAt))
@@ -304,6 +353,50 @@ namespace RecipeBox.Controllers
             TempData["message"] = "Rețeta " + recipe.Title + " a fost ștearsă";
             TempData["messageType"] = "alert-success";
             return RedirectToAction("Index");
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "User,Admin")]
+        public async Task<IActionResult> ToggleVote(int id, string sort = "recent", int page = 1)
+        {
+            var userId = _userManager.GetUserId(User);
+
+            if (userId == null)
+            {
+                return Forbid();
+            }
+
+            var recipe = await db.Recipes.FindAsync(id);
+
+            if (recipe == null)
+            {
+                return NotFound();
+            }
+
+            var vote = await db.Votes
+                .FirstOrDefaultAsync(v => v.UserId == userId
+                                       && v.RecipeId == id);
+
+            if (vote == null)
+            {
+                var newVote = new Vote
+                {
+                    UserId = userId,
+                    RecipeId = id,
+                    CreatedAt = DateTime.Now
+                };
+
+                db.Votes.Add(newVote);
+            }
+            else
+            {
+                db.Votes.Remove(vote);
+            }
+
+            await db.SaveChangesAsync();
+
+            return RedirectToAction("Index", new { sort = sort, page = page });
         }
 
         // Lista categoriilor pentru dropdown-ul din formular
