@@ -1,0 +1,78 @@
+@model Recipe
+@* Câmpurile comune pentru Create și Edit *@
+<div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+<div class="mb-3">
+    <label asp-for="Title" class="form-label"></label>
+    <input asp-for="Title" class="form-control" />
+    <span asp-validation-for="Title" class="text-danger"></span>
+</div>
+
+<div class="mb-3">
+    <label asp-for="CategoryId" class="form-label"></label>
+    <select asp-for="CategoryId" asp-items="Model.Categ" class="form-select">
+        <option value="">-- Alege categoria --</option>
+    </select>
+    <span asp-validation-for="CategoryId" class="text-danger"></span>
+</div>
+
+<div class="row">
+    <div class="col-md-6 mb-3">
+        <label asp-for="PrepTimeMinutes" class="form-label"></label>
+        <input asp-for="PrepTimeMinutes" class="form-control" min="1" />
+        <span asp-validation-for="PrepTimeMinutes" class="text-danger"></span>
+    </div>
+    <div class="col-md-6 mb-3">
+        <label asp-for="Servings" class="form-label"></label>
+        <input asp-for="Servings" class="form-control" min="1" />
+        <span asp-validation-for="Servings" class="text-danger"></span>
+    </div>
+</div>
+
+<div class="mb-3">
+    <label asp-for="IngredientsText" class="form-label"></label>
+    <textarea asp-for="IngredientsText" class="form-control" rows="6" placeholder="200 g făină&#10;2 ouă"></textarea>
+    <span asp-validation-for="IngredientsText" class="text-danger"></span>
+</div>
+
+<div class="mb-3">
+    <label asp-for="Description" class="form-label"></label>
+    <textarea asp-for="Description" class="form-control" rows="8"></textarea>
+    <span asp-validation-for="Description" class="text-danger"></span>
+</div>
+
+<div class="mb-3">
+    <label for="Image" class="form-label">Imagine</label>
+    <input type="file" id="Image" name="Image" accept="image/*" class="form-control" />
+    @Html.ValidationMessage("Image", new { @class = "text-danger" })
+    @if (Model.ImageUrl != null)
+    {
+        <img src="@Model.ImageUrl" alt="Imaginea curentă" class="img-thumbnail mt-2" style="max-height: 150px" />
+        <div class="form-check mt-1">
+            <input type="checkbox" id="RemoveImage" name="RemoveImage" value="true" class="form-check-input" />
+            <label for="RemoveImage" class="form-check-label">Șterge imaginea</label>
+        </div>
+        <div class="form-text">Alege un fișier nou ca să înlocuiești imaginea curentă.</div>
+    }
+</div>
+
+<div class="mb-3">
+    <label for="Video" class="form-label">Videoclip (încărcat)</label>
+    <input type="file" id="Video" name="Video" accept="video/mp4,video/webm,video/ogg" class="form-control" />
+    @Html.ValidationMessage("Video", new { @class = "text-danger" })
+    @if (Model.VideoUploadUrl != null)
+    {
+        <video src="@Model.VideoUploadUrl" controls class="mt-2" style="max-height: 150px"></video>
+        <div class="form-check mt-1">
+            <input type="checkbox" id="RemoveVideo" name="RemoveVideo" value="true" class="form-check-input" />
+            <label for="RemoveVideo" class="form-check-label">Șterge videoclipul</label>
+        </div>
+        <div class="form-text">Alege un fișier nou ca să înlocuiești videoclipul curent.</div>
+    }
+</div>
+
+<div class="mb-3">
+    <label asp-for="VideoEmbedUrl" class="form-label"></label>
+    <input asp-for="VideoEmbedUrl" class="form-control" placeholder="https://www.youtube.com/watch?v=..." />
+    <span asp-validation-for="VideoEmbedUrl" class="text-danger"></span>
+</div>

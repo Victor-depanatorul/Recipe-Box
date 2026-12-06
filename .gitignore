@@ -480,3 +480,7 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Fișiere încărcate de utilizatori (imagini/videoclipuri rețete)
+RecipeBox/wwwroot/images/
+RecipeBox/wwwroot/videos/

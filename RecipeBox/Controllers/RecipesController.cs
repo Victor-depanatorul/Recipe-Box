@@ -1,0 +1,453 @@
+﻿using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.EntityFrameworkCore; // pentru ToListAsync(), FirstOrDefaultAsync() etc.
+using RecipeBox.Data;
+using RecipeBox.Models;
+
+namespace RecipeBox.Controllers
+{
+    public class RecipesController : Controller
+    {
+        private readonly ApplicationDbContext db;
+
+        // IWebHostEnvironment (injectat prin Dependency Injection) oferă calea folderului wwwroot: WebRootPath
+        private readonly IWebHostEnvironment _env;
+
+        // UserManager oferă id-ul utilizatorului autentificat: _userManager.GetUserId(User)
+        private readonly UserManager<IdentityUser> _userManager;
+
+        public RecipesController(ApplicationDbContext context, IWebHostEnvironment env, UserManager<IdentityUser> userManager)
+        {
+            db = context;
+            _env = env;
+            _userManager = userManager;
+        }
+
+        // Afișarea tuturor rețetelor, cele mai recente primele, împreună cu categoria fiecăreia
+        public async Task<IActionResult> Index()
+        {
+            var recipes = await db.Recipes
+                                  .Include(r => r.Category)
+                                  .Include(r => r.User)
+                                  .OrderByDescending(r => r.CreatedAt)
+                                  .ToListAsync();
+            ViewBag.Recipes = recipes;
+
+            // Mesajul trimis prin TempData din New, Edit sau Delete (request-ul anterior)
+            if (TempData.ContainsKey("message"))
+            {
+                ViewBag.Message = TempData["message"];
+                ViewBag.Alert = TempData["messageType"];
+            }
+
+            return View();
+        }
+
+        // Afișarea unei singure rețete, cu categoria și ingredientele ei
+        public async Task<IActionResult> Show(int id)
+        {
+            Recipe? recipe = await db.Recipes
+                                     .Include(r => r.Category)
+                                     .Include(r => r.User)
+                                     .Include(r => r.Ingredients.OrderBy(i => i.Id))
+                                     // comentariile rețetei, fiecare cu autorul lui
+                                     .Include(r => r.Comments.OrderByDescending(c => c.CreatedAt))
+                                         .ThenInclude(c => c.User)
+                                     .FirstOrDefaultAsync(r => r.Id == id);
+            if (recipe is null)
+            {
+                return NotFound();
+            }
+
+            // Butoanele Editează / Șterge apar doar pentru autor sau administrator
+            ViewBag.CanModify = CanModify(recipe);
+
+            // Pentru comentarii: Edit/Delete apar doar la comentariile utilizatorului curent
+            ViewBag.CurrentUserId = _userManager.GetUserId(User);
+            ViewBag.IsAdmin = User.IsInRole("Admin");
+
+            // Mesajul trimis prin TempData (ex: încercare de editare fără drepturi)
+            if (TempData.ContainsKey("message"))
+            {
+                ViewBag.Message = TempData["message"];
+                ViewBag.Alert = TempData["messageType"];
+            }
+
+            return View(recipe);
+        }
+
+        // Formularul de adăugare; lista categoriilor se trimite prin proprietatea Categ
+        // Doar utilizatorii autentificați pot adăuga rețete
+        [Authorize]
+        public async Task<IActionResult> New()
+        {
+            Recipe recipe = new Recipe();
+            recipe.Categ = await GetAllCategories();
+            return View(recipe);
+        }
+
+        // Adăugarea rețetei în baza de date
+        // Image și Video sunt fișierele încărcate (input-urile name="Image" și name="Video" din formular)
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [RequestSizeLimit(MaxVideoSize + MaxImageSize)]
+        [Authorize]
+        public async Task<IActionResult> New(Recipe recipe, IFormFile? Image, IFormFile? Video)
+        {
+            // Autorul se preia din contul autentificat, niciodată din formular:
+            // orice valoare UserId trimisă în cerere este suprascrisă aici
+            recipe.UserId = _userManager.GetUserId(User);
+
+            // Căile fișierelor nu se preiau niciodată din formular, ci doar din fișierele încărcate
+            recipe.ImageUrl = null;
+            recipe.VideoUploadUrl = null;
+            recipe.CreatedAt = DateTime.Now;
+
+            recipe.Ingredients = ParseIngredients(recipe.IngredientsText);
+            ValidateFiles(Image, Video);
+            ValidateEmbed(recipe.VideoEmbedUrl);
+
+            if (ModelState.IsValid)
+            {
+                recipe.ImageUrl = await SaveFile(Image, "images");
+                recipe.VideoUploadUrl = await SaveFile(Video, "videos");
+                recipe.VideoEmbedUrl = ToEmbedUrl(recipe.VideoEmbedUrl);
+
+                db.Recipes.Add(recipe);
+                await db.SaveChangesAsync();
+                TempData["message"] = "Rețeta a fost adăugată";
+                TempData["messageType"] = "alert-success";
+                return RedirectToAction("Index");
+            }
+            else
+            {
+                // Formularul se afișează din nou, cu datele completate, cu mesajele de validare
+                // și cu lista categoriilor (Categ nu se trimite prin formular)
+                recipe.Categ = await GetAllCategories();
+                return View(recipe);
+            }
+        }
+
+        // GET: Recipes/Edit/5
+        // Formularul de editare, completat cu datele existente
+        [Authorize]
+        public async Task<IActionResult> Edit(int? id)
+        {
+            if (id == null)
+            {
+                return NotFound();
+            }
+
+            var recipe = await db.Recipes
+                                 .Include(r => r.Ingredients.OrderBy(i => i.Id))
+                                 .FirstOrDefaultAsync(r => r.Id == id);
+            if (recipe == null)
+            {
+                return NotFound();
+            }
+
+            if (!CanModify(recipe))
+            {
+                return Denied(recipe.Id);
+            }
+
+            // Ingredientele din baza de date devin din nou text, câte unul pe rând
+            recipe.IngredientsText = string.Join("\n", recipe.Ingredients.Select(i => i.Description));
+            recipe.Categ = await GetAllCategories();
+            return View(recipe);
+        }
+
+        // POST: Recipes/Edit/5
+        // To protect from overposting attacks, enable the specific properties you want to bind to.
+        // ImageUrl, VideoUploadUrl și CreatedAt lipsesc intenționat din Bind: nu se pot modifica din formular
+        // RemoveImage / RemoveVideo vin de la checkbox-urile "Șterge imaginea" / "Șterge videoclipul"
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [RequestSizeLimit(MaxVideoSize + MaxImageSize)]
+        [Authorize]
+        public async Task<IActionResult> Edit(int id,
+            [Bind("Id,Title,Description,PrepTimeMinutes,Servings,CategoryId,VideoEmbedUrl,IngredientsText")] Recipe recipe,
+            IFormFile? Image, IFormFile? Video, bool RemoveImage, bool RemoveVideo)
+        {
+            if (id != recipe.Id)
+            {
+                return NotFound();
+            }
+
+            var recipeToUpdate = await db.Recipes
+                                         .Include(r => r.Ingredients)
+                                         .FirstOrDefaultAsync(r => r.Id == id);
+            if (recipeToUpdate == null)
+            {
+                return NotFound();
+            }
+
+            // Verificarea se face și la POST: cererea poate fi trimisă direct, fără să treacă prin formular
+            if (!CanModify(recipeToUpdate))
+            {
+                return Denied(recipeToUpdate.Id);
+            }
+
+            var ingredients = ParseIngredients(recipe.IngredientsText);
+            ValidateFiles(Image, Video);
+            ValidateEmbed(recipe.VideoEmbedUrl);
+
+            if (ModelState.IsValid)
+            {
+                // Spre deosebire de varianta generată (db.Update(recipe)), se copiază doar câmpurile editabile
+                // peste rețeta din baza de date, ca să nu se piardă imaginea, videoclipul și data adăugării
+                recipeToUpdate.Title = recipe.Title;
+                recipeToUpdate.Description = recipe.Description;
+                recipeToUpdate.PrepTimeMinutes = recipe.PrepTimeMinutes;
+                recipeToUpdate.Servings = recipe.Servings;
+                recipeToUpdate.CategoryId = recipe.CategoryId;
+                recipeToUpdate.VideoEmbedUrl = ToEmbedUrl(recipe.VideoEmbedUrl);
+
+                // Ingredientele vechi se înlocuiesc; EF le șterge pe cele scoase din listă
+                recipeToUpdate.Ingredients.Clear();
+                recipeToUpdate.Ingredients.AddRange(ingredients);
+
+                // Fișier nou => îl înlocuiește pe cel vechi
+                // Checkbox bifat fără fișier nou => rețeta rămâne fără fișier (SaveFile întoarce null)
+                var oldFiles = new List<string?>();
+                if (Image != null && Image.Length > 0 || RemoveImage)
+                {
+                    oldFiles.Add(recipeToUpdate.ImageUrl);
+                    recipeToUpdate.ImageUrl = await SaveFile(Image, "images");
+                }
+                if (Video != null && Video.Length > 0 || RemoveVideo)
+                {
+                    oldFiles.Add(recipeToUpdate.VideoUploadUrl);
+                    recipeToUpdate.VideoUploadUrl = await SaveFile(Video, "videos");
+                }
+
+                try
+                {
+                    await db.SaveChangesAsync();
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    // Rețeta a fost ștearsă de altcineva între timp
+                    if (!RecipeExists(recipe.Id))
+                    {
+                        return NotFound();
+                    }
+                    else
+                    {
+                        throw;
+                    }
+                }
+
+                // Fișierele vechi se șterg abia după salvare, ca să nu se piardă dacă salvarea eșuează
+                foreach (var file in oldFiles)
+                {
+                    DeleteFile(file);
+                }
+
+                TempData["message"] = "Rețeta a fost modificată";
+                TempData["messageType"] = "alert-success";
+                return RedirectToAction(nameof(Index));
+            }
+
+            // Formularul se afișează din nou, cu media existentă și cu lista categoriilor
+            recipe.ImageUrl = recipeToUpdate.ImageUrl;
+            recipe.VideoUploadUrl = recipeToUpdate.VideoUploadUrl;
+            recipe.Categ = await GetAllCategories();
+            return View(recipe);
+        }
+
+        // Doar autorul rețetei (sau un administrator) o poate edita sau șterge
+        private bool CanModify(Recipe recipe)
+        {
+            return recipe.UserId != null && recipe.UserId == _userManager.GetUserId(User)
+                   || User.IsInRole("Admin");
+        }
+
+        // Răspunsul pentru cine încearcă să modifice o rețetă care nu îi aparține
+        private IActionResult Denied(int recipeId)
+        {
+            TempData["message"] = "Nu aveți dreptul să faceți modificări asupra unei rețete care nu vă aparține";
+            TempData["messageType"] = "alert-danger";
+            return RedirectToAction("Show", new { id = recipeId });
+        }
+
+        private bool RecipeExists(int id)
+        {
+            return db.Recipes.Any(e => e.Id == id);
+        }
+
+        // Ștergerea se face doar prin POST, din formularul aflat în Show
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize]
+        public async Task<IActionResult> Delete(int id)
+        {
+            Recipe? recipe = await db.Recipes.FindAsync(id);
+            if (recipe is null)
+            {
+                return NotFound();
+            }
+
+            if (!CanModify(recipe))
+            {
+                return Denied(recipe.Id);
+            }
+
+            db.Recipes.Remove(recipe); // ingredientele se șterg în cascadă
+            await db.SaveChangesAsync();
+            DeleteFile(recipe.ImageUrl);
+            DeleteFile(recipe.VideoUploadUrl);
+
+            TempData["message"] = "Rețeta " + recipe.Title + " a fost ștearsă";
+            TempData["messageType"] = "alert-success";
+            return RedirectToAction("Index");
+        }
+
+        // Lista categoriilor pentru dropdown-ul din formular
+        [NonAction]
+        public async Task<IEnumerable<SelectListItem>> GetAllCategories()
+        {
+            var selectList = new List<SelectListItem>();
+
+            var categories = await db.Categories
+                                     .OrderBy(c => c.Name)
+                                     .ToListAsync();
+
+            foreach (var category in categories)
+            {
+                selectList.Add(new SelectListItem
+                {
+                    Value = category.Id.ToString(),
+                    Text = category.Name
+                });
+            }
+
+            return selectList;
+        }
+
+        private const long MaxImageSize = 10 * 1024 * 1024;  // 10 MB
+        private const long MaxVideoSize = 100 * 1024 * 1024; // 100 MB
+        private static readonly string[] ImageExtensions = { ".jpg", ".jpeg", ".png", ".gif", ".webp" };
+        private static readonly string[] VideoExtensions = { ".mp4", ".webm", ".ogg" };
+
+        // Textul din formular (un ingredient pe rând) devine o listă de obiecte Ingredient
+        private List<Ingredient> ParseIngredients(string? text)
+        {
+            // Un câmp text trimis gol devine null, nu un șir vid
+            List<Ingredient> ingredients = (text ?? string.Empty)
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(line => new Ingredient { Description = line })
+                .ToList();
+
+            if (ingredients.Any(i => i.Description.Length > 200))
+            {
+                ModelState.AddModelError(nameof(Recipe.IngredientsText), "Un ingredient poate avea maxim 200 de caractere.");
+            }
+
+            return ingredients;
+        }
+
+        // Verificăm extensia și dimensiunea fișierelor încărcate
+        private void ValidateFiles(IFormFile? image, IFormFile? video)
+        {
+            if (image != null && image.Length > 0)
+            {
+                if (!ImageExtensions.Contains(Path.GetExtension(image.FileName).ToLowerInvariant()))
+                {
+                    ModelState.AddModelError("Image", "Imaginea trebuie să fie .jpg, .jpeg, .png, .gif sau .webp.");
+                }
+                else if (image.Length > MaxImageSize)
+                {
+                    ModelState.AddModelError("Image", "Imaginea nu poate depăși 10 MB.");
+                }
+            }
+
+            if (video != null && video.Length > 0)
+            {
+                if (!VideoExtensions.Contains(Path.GetExtension(video.FileName).ToLowerInvariant()))
+                {
+                    ModelState.AddModelError("Video", "Videoclipul trebuie să fie .mp4, .webm sau .ogg.");
+                }
+                else if (video.Length > MaxVideoSize)
+                {
+                    ModelState.AddModelError("Video", "Videoclipul nu poate depăși 100 MB.");
+                }
+            }
+        }
+
+        private void ValidateEmbed(string? url)
+        {
+            if (!string.IsNullOrWhiteSpace(url) && ToEmbedUrl(url) == null)
+            {
+                ModelState.AddModelError(nameof(Recipe.VideoEmbedUrl), "Sunt acceptate doar link-uri YouTube sau Vimeo.");
+            }
+        }
+
+        // Salvează fișierul în wwwroot/{folder} și întoarce calea salvată în baza de date (ex: /images/<nume>.png)
+        private async Task<string?> SaveFile(IFormFile? file, string folder)
+        {
+            if (file == null || file.Length == 0)
+            {
+                return null;
+            }
+
+            // Numele fișierului este generat de aplicație (Guid + extensia verificată).
+            // Numele trimis de browser nu se folosește: ar putea suprascrie un fișier existent sau ar putea conține „../”
+            var fileExtension = Path.GetExtension(file.FileName).ToLowerInvariant();
+            var fileName = Guid.NewGuid().ToString() + fileExtension;
+
+            var folderPath = Path.Combine(_env.WebRootPath, folder);
+            Directory.CreateDirectory(folderPath);
+            var storagePath = Path.Combine(folderPath, fileName);
+
+            using (var fileStream = new FileStream(storagePath, FileMode.Create))
+            {
+                await file.CopyToAsync(fileStream);
+            }
+
+            return "/" + folder + "/" + fileName;
+        }
+
+        private void DeleteFile(string? path)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                return;
+            }
+
+            var storagePath = Path.Combine(_env.WebRootPath, path.TrimStart('/'));
+            if (System.IO.File.Exists(storagePath))
+            {
+                System.IO.File.Delete(storagePath);
+            }
+        }
+
+        // Transformă link-ul de YouTube/Vimeo în link de embed pentru <iframe>; null dacă nu este recunoscut
+        private static string? ToEmbedUrl(string? url)
+        {
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                return null;
+            }
+
+            // youtube.com/watch?v=ID, youtu.be/ID, youtube.com/embed/ID, youtube.com/shorts/ID
+            var youtube = Regex.Match(url, @"^https?://(www\.|m\.)?(youtube\.com/(watch\?.*v=|embed/|shorts/)|youtu\.be/)([\w-]{11})");
+            if (youtube.Success)
+            {
+                return "https://www.youtube.com/embed/" + youtube.Groups[4].Value;
+            }
+
+            // vimeo.com/ID, player.vimeo.com/video/ID
+            var vimeo = Regex.Match(url, @"^https?://(www\.|player\.)?vimeo\.com/(video/)?(\d+)");
+            if (vimeo.Success)
+            {
+                return "https://player.vimeo.com/video/" + vimeo.Groups[3].Value;
+            }
+
+            return null;
+        }
+    }
+}

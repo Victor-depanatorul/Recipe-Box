@@ -1,0 +1,17 @@
+@model Recipe
+@{
+    ViewData["Title"] = "Rețetă nouă";
+}
+
+<h1>Rețetă nouă</h1>
+
+@* enctype multipart/form-data e necesar ca să se trimită fișierele *@
+<form asp-action="New" method="post" enctype="multipart/form-data">
+    <partial name="_Form" />
+    <button type="submit" class="btn btn-primary">Salvează</button>
+    <a asp-action="Index" class="btn btn-secondary">Înapoi</a>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

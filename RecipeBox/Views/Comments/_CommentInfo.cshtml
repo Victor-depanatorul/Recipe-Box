@@ -1,0 +1,17 @@
+@model RecipeBox.Models.Comment
+@* Partial View: detaliile unui comentariu (folosit în Details.cshtml și Delete.cshtml) *@
+<dl class="row">
+    <dt class="col-sm-2">Comentariu</dt>
+    <dd class="col-sm-10">@Model.Content</dd>
+
+    <dt class="col-sm-2">Data</dt>
+    <dd class="col-sm-10">@Model.CreatedAt.ToString("dd.MM.yyyy HH:mm")</dd>
+
+    <dt class="col-sm-2">Rețeta</dt>
+    <dd class="col-sm-10">
+        <a asp-controller="Recipes" asp-action="Show" asp-route-id="@Model.RecipeId">@Model.Recipe?.Title</a>
+    </dd>
+
+    <dt class="col-sm-2">Autor</dt>
+    <dd class="col-sm-10">@(Model.User?.UserName ?? "necunoscut")</dd>
+</dl>
