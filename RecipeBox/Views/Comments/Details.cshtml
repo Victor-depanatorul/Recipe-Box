@@ -1,0 +1,18 @@
+@model RecipeBox.Models.Comment
+
+@{
+    ViewData["Title"] = "Detalii comentariu";
+}
+
+<h1>Detalii comentariu</h1>
+<hr />
+<partial name="_CommentInfo" model="Model" />
+
+<div>
+    @if (ViewBag.CanModify == true)
+    {
+        <a asp-action="Edit" asp-route-id="@Model.Id">Edit</a> <text>|</text>
+        <a asp-action="Delete" asp-route-id="@Model.Id">Delete</a> <text>|</text>
+    }
+    <a asp-action="Index">Înapoi la listă</a>
+</div>
