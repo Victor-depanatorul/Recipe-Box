@@ -56,6 +56,10 @@ namespace RecipeBox.Models
 
         public virtual ICollection<Comment> Comments { get; set; } = [];
 
+        // Un utilizator poate vota mai multe retete
+        public virtual ICollection<Vote> Votes { get; set; }
+            = new List<Vote>();
+
         // Doar pentru formular (nu e coloană în DB): un ingredient pe rând; controller-ul îl transformă în Ingredients
         [NotMapped]
         [Required(ErrorMessage = "Lista de ingrediente este obligatorie.")]
