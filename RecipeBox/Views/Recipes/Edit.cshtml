@@ -1,0 +1,17 @@
+@model Recipe
+@{
+    ViewData["Title"] = "Editează rețeta";
+}
+
+<h1>Editează rețeta</h1>
+
+<form asp-action="Edit" method="post" enctype="multipart/form-data">
+    <input type="hidden" asp-for="Id" />
+    <partial name="_Form" />
+    <button type="submit" class="btn btn-primary">Salvează</button>
+    <a asp-action="Show" asp-route-id="@Model.Id" class="btn btn-secondary">Înapoi</a>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
