@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using RecipeBox.Models;
+using System.Reflection.Emit;
 
 namespace RecipeBox.Data
 {
@@ -10,6 +11,7 @@ namespace RecipeBox.Data
         public DbSet<Category> Categories { get; set; }
         public DbSet<Ingredient> Ingredients { get; set; }
         public DbSet<Comment> Comments { get; set; }
+        public DbSet<Vote> Votes { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -29,6 +31,22 @@ namespace RecipeBox.Data
                 new Category { Id = 5, Name = "Salate" },
                 new Category { Id = 6, Name = "Desert" },
                 new Category { Id = 7, Name = "Băuturi" });
+
+            // Definirea cheii primare compuse
+            builder.Entity<Vote>()
+                .HasKey(v => new { v.UserId, v.RecipeId });
+
+            // Relatia dintre Vote si ApplicationUser
+            builder.Entity<Vote>()
+                .HasOne(v => v.User)
+                .WithMany(u => u.Votes)
+                .HasForeignKey(v => v.UserId);
+
+            // Relatia dintre Vote si Recipe
+            builder.Entity<Vote>()
+                .HasOne(v => v.Recipe)
+                .WithMany(r => r.Votes)
+                .HasForeignKey(v => v.RecipeId);
         }
     }
 }

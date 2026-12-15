@@ -10,6 +10,22 @@
 
 <h1 class="mb-3">Rețete</h1>
 
+<div class="mb-3">
+    <a class="btn @(ViewBag.CurrentSort == "recent" ? "btn-primary" : "btn-outline-primary")"
+       asp-controller="Recipes"
+       asp-action="Index"
+       asp-route-sort="recent">
+        Cele mai recente
+    </a>
+
+    <a class="btn @(ViewBag.CurrentSort == "popular" ? "btn-primary" : "btn-outline-primary")"
+       asp-controller="Recipes"
+       asp-action="Index"
+       asp-route-sort="popular">
+        Cele mai populare
+    </a>
+</div>
+
 @if (ViewBag.Recipes.Count == 0)
 {
     <p class="text-muted">Nu există încă nicio rețetă.</p>
@@ -22,9 +38,84 @@
             <div class="card h-100">
                 <partial name="_RecipeInfo" model="recipe" />
                 <div class="card-footer bg-transparent">
-                    <a class="btn btn-sm btn-success" asp-controller="Recipes" asp-action="Show" asp-route-id="@recipe.Id">Afișare rețetă</a>
+                    <a class="btn btn-sm btn-success"
+                       asp-controller="Recipes"
+                       asp-action="Show"
+                       asp-route-id="@recipe.Id">Afișare rețetă</a>
+
+                    @if (User.IsInRole("User") || User.IsInRole("Admin"))
+                    {
+                        bool hasVoted = recipe.Votes.Any(v => v.UserId == ViewBag.CurrentUserId);
+
+                        <form method="post"
+                              asp-controller="Recipes"
+                              asp-action="ToggleVote"
+                              asp-route-id="@recipe.Id"
+                              asp-route-sort="@ViewBag.CurrentSort"
+                              asp-route-page="@ViewBag.CurrentPage"
+                              class="d-inline">
+
+                            @if (hasVoted)
+                            {
+                                <button type="submit" class="btn btn-sm btn-danger">
+                                    Unlike
+                                </button>
+                            }
+                            else
+                            {
+                                <button type="submit" class="btn btn-sm btn-outline-danger">
+                                    Like
+                                </button>
+                            }
+                        </form>
+                    }
                 </div>
             </div>
         </div>
     }
 </div>
+
+@if (ViewBag.TotalPages > 1)
+{
+    <nav class="mt-4">
+        <ul class="pagination justify-content-center">
+
+            @if (ViewBag.CurrentPage > 1)
+            {
+                <li class="page-item">
+                    <a class="page-link"
+                       asp-action="Index"
+                       asp-route-page="@(ViewBag.CurrentPage - 1)"
+                       asp-route-sort="@ViewBag.CurrentSort">
+                        Anterior
+                    </a>
+                </li>
+            }
+
+            @for (int i = 1; i <= ViewBag.TotalPages; i++)
+            {
+                <li class="page-item @(i == ViewBag.CurrentPage ? "active" : "")">
+                    <a class="page-link"
+                       asp-action="Index"
+                       asp-route-page="@i"
+                       asp-route-sort="@ViewBag.CurrentSort">
+                        @i
+                    </a>
+                </li>
+            }
+
+            @if (ViewBag.CurrentPage < ViewBag.TotalPages)
+            {
+                <li class="page-item">
+                    <a class="page-link"
+                       asp-action="Index"
+                       asp-route-page="@(ViewBag.CurrentPage + 1)"
+                       asp-route-sort="@ViewBag.CurrentSort">
+                        Următor
+                    </a>
+                </li>
+            }
+
+        </ul>
+    </nav>
+}

@@ -9,7 +9,6 @@
 <partial name="_CommentInfo" model="Model" />
 
 <div>
-    @* Edit doar pentru autor, Delete pentru autor sau administrator (verificarea reală se face în controller) *@
     @if (ViewBag.CanEdit == true)
     {
         <a asp-action="Edit" asp-route-id="@Model.Id">Edit</a> <text>|</text>

@@ -41,7 +41,8 @@
                     <text>|</text>
                     <a asp-action="Edit" asp-route-id="@item.Id">Edit</a>
                 }
-                @if (isAuthor || ViewBag.IsAdmin == true)
+
+                @if (isAuthor || ViewBag.IsAdmin)
                 {
                     <text>|</text>
                     <a asp-action="Delete" asp-route-id="@item.Id">Delete</a>
