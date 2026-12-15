@@ -20,17 +20,18 @@ public class CommentsController : Controller
     }
 
     // GET: COMMENTS
+    // Doar comentariile utilizatorului curent; [Authorize] trimite vizitatorii la Login, apoi înapoi aici
+    [Authorize]
     public async Task<IActionResult> Index()
     {
+        var userId = _userManager.GetUserId(User);
+
         var comments = await _context.Comments
+            .Where(c => c.UserId == userId)
             .Include(c => c.Recipe)
-            .Include(c => c.User)
             .OrderByDescending(c => c.CreatedAt)
             .ToListAsync();
 
-        // Id-ul utilizatorului curent, ca view-ul să arate Edit/Delete doar la comentariile proprii
-        ViewBag.CurrentUserId = _userManager.GetUserId(User);
-        ViewBag.IsAdmin = User.IsInRole("Admin");
         return View(comments);
     }
 
