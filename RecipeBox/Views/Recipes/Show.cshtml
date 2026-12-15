@@ -82,6 +82,7 @@
             <small class="text-muted">@(comment.User?.UserName ?? "necunoscut") · @comment.CreatedAt.ToString("dd.MM.yyyy HH:mm")</small>
             @* Edit doar pentru autor, Delete pentru autor sau administrator (verificarea reală se face în CommentsController) *@
             @{ bool isAuthor = comment.UserId != null && comment.UserId == ViewBag.CurrentUserId; }
+
             @if (isAuthor || ViewBag.IsAdmin)
             {
                 <div class="mt-1">

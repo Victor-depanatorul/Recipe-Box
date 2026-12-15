@@ -239,7 +239,6 @@ public class CommentsController : Controller
     {
         return comment.UserId != null && comment.UserId == _userManager.GetUserId(User);
     }
-
     // Autorul comentariului sau un administrator îl poate șterge
     private bool CanDelete(Comment comment)
     {
