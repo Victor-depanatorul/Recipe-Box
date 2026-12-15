@@ -112,7 +112,8 @@ namespace RecipeBox.Controllers
             }
 
             // Butoanele Editează / Șterge apar doar pentru autor sau administrator
-            ViewBag.CanModify = CanModify(recipe);
+            ViewBag.CanEdit = CanEdit(recipe);
+            ViewBag.CanDelete = CanDelete(recipe);
 
             // Pentru comentarii: Edit/Delete apar doar la comentariile utilizatorului curent
             ViewBag.CurrentUserId = _userManager.GetUserId(User);
@@ -198,7 +199,7 @@ namespace RecipeBox.Controllers
                 return NotFound();
             }
 
-            if (!CanModify(recipe))
+            if (!CanEdit(recipe))
             {
                 return Denied(recipe.Id);
             }
@@ -235,7 +236,7 @@ namespace RecipeBox.Controllers
             }
 
             // Verificarea se face și la POST: cererea poate fi trimisă direct, fără să treacă prin formular
-            if (!CanModify(recipeToUpdate))
+            if (!CanEdit(recipeToUpdate))
             {
                 return Denied(recipeToUpdate.Id);
             }
@@ -309,12 +310,16 @@ namespace RecipeBox.Controllers
         }
 
         // Doar autorul rețetei (sau un administrator) o poate edita sau șterge
-        private bool CanModify(Recipe recipe)
+         private bool CanEdit(Recipe recipe)
         {
-            return recipe.UserId != null && recipe.UserId == _userManager.GetUserId(User)
-                   || User.IsInRole("Admin");
-        }
+            return recipe.UserId != null && recipe.UserId == _userManager.GetUserId(User);
 
+        }
+        
+        private bool CanDelete(Recipe recipe)
+        {
+            return CanEdit(recipe) || User.IsInRole("Admin");
+        }
         // Răspunsul pentru cine încearcă să modifice o rețetă care nu îi aparține
         private IActionResult Denied(int recipeId)
         {
@@ -340,7 +345,7 @@ namespace RecipeBox.Controllers
                 return NotFound();
             }
 
-            if (!CanModify(recipe))
+            if (!CanDelete(recipe))
             {
                 return Denied(recipe.Id);
             }
