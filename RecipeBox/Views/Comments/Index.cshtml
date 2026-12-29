@@ -1,10 +1,15 @@
 ﻿@model IEnumerable<RecipeBox.Models.Comment>
 
 @{
-    ViewData["Title"] = "Comentarii";
+    ViewData["Title"] = "Comentariile mele";
 }
 
-<h1>Comentarii</h1>
+<h1>Comentariile mele</h1>
+
+@if (!Model.Any())
+{
+    <p class="text-muted">Nu ai scris încă niciun comentariu.</p>
+}
 
 @* Comentariile se adaugă din pagina fiecărei rețete (butonul „Adaugă comentariu”) *@
 <table class="table">
@@ -13,7 +18,6 @@
             <th>Comentariu</th>
             <th>Data</th>
             <th>Rețeta</th>
-            <th>Autor</th>
             <th></th>
         </tr>
     </thead>
@@ -30,23 +34,10 @@
                 <a asp-controller="Recipes" asp-action="Show" asp-route-id="@item.RecipeId">@item.Recipe?.Title</a>
             </td>
             <td>
-                @(item.User?.UserName ?? "necunoscut")
-            </td>
-            <td>
-                <a asp-action="Details" asp-route-id="@item.Id">Details</a>
-                @* Edit doar pentru autor, Delete pentru autor sau administrator (verificarea reală se face în controller) *@
-                @{ bool isAuthor = item.UserId != null && item.UserId == ViewBag.CurrentUserId; }
-                @if (isAuthor)
-                {
-                    <text>|</text>
-                    <a asp-action="Edit" asp-route-id="@item.Id">Edit</a>
-                }
-
-                @if (isAuthor || ViewBag.IsAdmin)
-                {
-                    <text>|</text>
-                    <a asp-action="Delete" asp-route-id="@item.Id">Delete</a>
-                }
+                @* Toate comentariile din listă sunt ale utilizatorului curent, deci le poate edita și șterge *@
+                <a asp-action="Details" asp-route-id="@item.Id">Details</a> |
+                <a asp-action="Edit" asp-route-id="@item.Id">Edit</a> |
+                <a asp-action="Delete" asp-route-id="@item.Id">Delete</a>
             </td>
         </tr>
 }

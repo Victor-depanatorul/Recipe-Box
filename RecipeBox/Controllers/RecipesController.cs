@@ -145,7 +145,9 @@ namespace RecipeBox.Controllers
         [ValidateAntiForgeryToken]
         [RequestSizeLimit(MaxVideoSize + MaxImageSize)]
         [Authorize(Roles = "User,Admin")]
-        public async Task<IActionResult> New(Recipe recipe, IFormFile? Image, IFormFile? Video)
+        public async Task<IActionResult> New(
+        [Bind("Title,Description,PrepTimeMinutes,Servings,CategoryId,VideoEmbedUrl,IngredientsText")] Recipe recipe,
+        IFormFile? Image, IFormFile? Video)
         {
             // Autorul se preia din contul autentificat, niciodată din formular:
             // orice valoare UserId trimisă în cerere este suprascrisă aici
@@ -159,6 +161,8 @@ namespace RecipeBox.Controllers
             recipe.Ingredients = ParseIngredients(recipe.IngredientsText);
             ValidateFiles(Image, Video);
             ValidateEmbed(recipe.VideoEmbedUrl);
+
+            await ValidateCategory(recipe.CategoryId);
 
             if (ModelState.IsValid)
             {
@@ -244,6 +248,8 @@ namespace RecipeBox.Controllers
             var ingredients = ParseIngredients(recipe.IngredientsText);
             ValidateFiles(Image, Video);
             ValidateEmbed(recipe.VideoEmbedUrl);
+
+            await ValidateCategory(recipe.CategoryId);
 
             if (ModelState.IsValid)
             {
@@ -546,6 +552,14 @@ namespace RecipeBox.Controllers
             }
 
             return null;
+        }
+
+        private async Task ValidateCategory(int? categoryId)
+        {
+            if(categoryId != null && !await db.Categories.AnyAsync(c => c.Id == categoryId))
+            {
+                ModelState.AddModelError(nameof(Recipe.CategoryId), "Categoria aleasă nu există.");
+            }
         }
     }
 }
