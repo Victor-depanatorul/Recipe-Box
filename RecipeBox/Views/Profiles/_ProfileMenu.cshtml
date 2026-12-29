@@ -1,12 +1,41 @@
 @model RecipeBox.Models.ApplicationUser
-@* Partial View: numele utilizatorului și meniul profilului (folosit în Show.cshtml, Recipes.cshtml și Edit.cshtml) *@
+@* Partial View: imaginea și numele utilizatorului și meniul profilului (folosit în Show.cshtml, Recipes.cshtml și Edit.cshtml) *@
 @{
     // Conturile noi nu au încă nume și prenume
     string fullName = (Model.FirstName + " " + Model.LastName).Trim();
+    if (fullName == "")
+    {
+        fullName = "Utilizator RecipeBox";
+    }
+
     string? action = ViewContext.RouteData.Values["action"]?.ToString();
+
+    // Proprietarul ajunge la editare apăsând pe imagine; în pagina Edit link-ul ar pierde datele scrise în formular
+    // Când valorile sunt null, Razor nu mai scrie atributele href, title și aria-label
+    string? editUrl = null;
+    string? editText = null;
+    if (ViewBag.IsOwner == true && action != "Edit")
+    {
+        editUrl = Url.Action("Edit", "Profiles");
+        editText = "Schimbă imaginea de profil";
+    }
 }
 
-<h1 class="mb-3">@(fullName == "" ? "Utilizator RecipeBox" : fullName)</h1>
+<div class="d-flex align-items-center gap-3 mb-3">
+    <a href="@editUrl" title="@editText" aria-label="@editText" class="text-decoration-none flex-shrink-0">
+        @if (Model.ProfileImageUrl != null)
+        {
+            <img src="@Model.ProfileImageUrl" alt="Imaginea de profil" class="rounded-circle" style="width: 80px; height: 80px; object-fit: cover" />
+        }
+        else
+        {
+            @* Fără imagine: un cerc gri cu prima literă din nume *@
+            <div class="rounded-circle bg-secondary text-white fs-1 d-flex align-items-center justify-content-center"
+                 style="width: 80px; height: 80px">@fullName.Substring(0, 1).ToUpper()</div>
+        }
+    </a>
+    <h1 class="mb-0">@fullName</h1>
+</div>
 
 <ul class="nav nav-tabs mb-4">
     <li class="nav-item">

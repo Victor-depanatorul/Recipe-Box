@@ -4,17 +4,22 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using RecipeBox.Data;
 using RecipeBox.Models;
+using RecipeBox.Services;
 
 namespace RecipeBox.Controllers
 {
     public class ProfilesController : Controller
     {
         private readonly ApplicationDbContext db;
+
+        // IWebHostEnvironment oferă calea folderului wwwroot, unde se salvează imaginea de profil
+        private readonly IWebHostEnvironment _env;
         private readonly UserManager<ApplicationUser> _userManager;
 
-        public ProfilesController(ApplicationDbContext context, UserManager<ApplicationUser> userManager)
+        public ProfilesController(ApplicationDbContext context, IWebHostEnvironment env, UserManager<ApplicationUser> userManager)
         {
             db = context;
+            _env = env;
             _userManager = userManager;
         }
 
@@ -85,10 +90,12 @@ namespace RecipeBox.Controllers
         }
 
         // Bind: din formular se preiau doar aceste câmpuri; Email, UserName sau PasswordHash trimise în cerere sunt ignorate
+        // Image este fișierul încărcat, iar RemoveImage este checkbox-ul „Șterge imaginea”
         [HttpPost]
         [ValidateAntiForgeryToken]
         [Authorize]
-        public async Task<IActionResult> Edit([Bind("FirstName,LastName,About")] ApplicationUser requestUser)
+        public async Task<IActionResult> Edit([Bind("FirstName,LastName,About")] ApplicationUser requestUser,
+            IFormFile? Image, bool RemoveImage)
         {
             ApplicationUser? user = await db.Users.FindAsync(_userManager.GetUserId(User));
             if (user is null)
@@ -118,12 +125,31 @@ namespace RecipeBox.Controllers
                 ModelState.AddModelError("About", "Descrierea poate avea maxim 500 de caractere.");
             }
 
+            string? imageError = ImageFiles.Validate(Image);
+            if (imageError != null)
+            {
+                ModelState.AddModelError("Image", imageError);
+            }
+
             if (ModelState.IsValid)
             {
                 user.FirstName = requestUser.FirstName.Trim();
                 user.LastName = requestUser.LastName.Trim();
                 user.About = requestUser.About?.Trim();
+
+                // Imagine nouă => o înlocuiește pe cea veche
+                // Checkbox bifat fără imagine nouă => profilul rămâne fără imagine (Save întoarce null)
+                string? oldImage = null;
+                if (Image != null && Image.Length > 0 || RemoveImage)
+                {
+                    oldImage = user.ProfileImageUrl;
+                    user.ProfileImageUrl = await ImageFiles.Save(Image, _env.WebRootPath, "images");
+                }
+
                 await db.SaveChangesAsync();
+
+                // Fișierul vechi se șterge abia după salvare, ca să nu se piardă dacă salvarea eșuează
+                ImageFiles.Delete(oldImage, _env.WebRootPath);
 
                 TempData["message"] = "Profilul a fost modificat";
                 TempData["messageType"] = "alert-success";
