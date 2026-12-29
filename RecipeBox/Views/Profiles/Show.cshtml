@@ -1,0 +1,39 @@
+@model RecipeBox.Models.ApplicationUser
+@{
+    ViewBag.Title = "Profil";
+}
+
+@if (ViewBag.Message != null)
+{
+    <h2 class="alert @ViewBag.Alert p-3 rounded-3 text-center mb-4">@ViewBag.Message</h2>
+}
+
+<partial name="_ProfileMenu" model="Model" />
+
+<div class="card">
+    <div class="card-body">
+        @* Butonul apare doar pe propriul profil; verificarea reală se face în controller *@
+        @if (ViewBag.IsOwner == true)
+        {
+            <a class="btn btn-sm btn-outline-primary float-end" asp-controller="Profiles" asp-action="Edit">✏️ Editează</a>
+        }
+
+        @* Cât timp username-ul este chiar adresa de email, îl vede doar proprietarul *@
+        @if (ViewBag.IsOwner == true || Model.UserName != Model.Email)
+        {
+            <p><strong>Username:</strong> @Model.UserName</p>
+        }
+
+        <p><strong>Prenume:</strong> @(Model.FirstName == "" ? "necompletat" : Model.FirstName)</p>
+        <p><strong>Nume:</strong> @(Model.LastName == "" ? "necompletat" : Model.LastName)</p>
+
+        @if (ViewBag.IsOwner == true)
+        {
+            <p><strong>Email:</strong> @Model.Email <span class="text-muted">(vizibil doar pentru tine)</span></p>
+        }
+
+        <p class="mb-1"><strong>Despre mine:</strong></p>
+        @* pre-line păstrează rândurile noi scrise în formular *@
+        <p class="mb-0" style="white-space: pre-line">@(Model.About ?? "Nu există încă o descriere.")</p>
+    </div>
+</div>

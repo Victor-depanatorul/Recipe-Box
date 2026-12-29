@@ -1,0 +1,25 @@
+@model RecipeBox.Models.ApplicationUser
+@* Partial View: numele utilizatorului și meniul profilului (folosit în Show.cshtml, Recipes.cshtml și Edit.cshtml) *@
+@{
+    // Conturile noi nu au încă nume și prenume
+    string fullName = (Model.FirstName + " " + Model.LastName).Trim();
+    string? action = ViewContext.RouteData.Values["action"]?.ToString();
+}
+
+<h1 class="mb-3">@(fullName == "" ? "Utilizator RecipeBox" : fullName)</h1>
+
+<ul class="nav nav-tabs mb-4">
+    <li class="nav-item">
+        <a class="nav-link @(action == "Show" ? "active" : "")" asp-controller="Profiles" asp-action="Show" asp-route-id="@Model.Id">Profil</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(action == "Recipes" ? "active" : "")" asp-controller="Profiles" asp-action="Recipes" asp-route-id="@Model.Id">Rețete</a>
+    </li>
+    @* Comentariile apar doar pe propriul profil; verificarea reală se face în controller *@
+    @if (ViewBag.IsOwner == true)
+    {
+        <li class="nav-item">
+            <a class="nav-link" asp-controller="Comments" asp-action="Index">Comentariile mele</a>
+        </li>
+    }
+</ul>

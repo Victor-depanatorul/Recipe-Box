@@ -1,0 +1,48 @@
+@model RecipeBox.Models.ApplicationUser
+@{
+    ViewBag.Title = "Editează profilul";
+}
+
+<partial name="_ProfileMenu" model="Model" />
+
+<div class="row">
+    <div class="col-md-6">
+        <h4>Date personale</h4>
+        <form asp-controller="Profiles" asp-action="Edit" method="post">
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+            <div class="mb-3">
+                <label asp-for="FirstName" class="form-label">Prenume</label>
+                <input asp-for="FirstName" class="form-control" maxlength="50" />
+                <span asp-validation-for="FirstName" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="LastName" class="form-label">Nume</label>
+                <input asp-for="LastName" class="form-control" maxlength="50" />
+                <span asp-validation-for="LastName" class="text-danger"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="About" class="form-label">Despre mine</label>
+                <textarea asp-for="About" class="form-control" rows="5" maxlength="500"></textarea>
+                <span asp-validation-for="About" class="text-danger"></span>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Salvează</button>
+            <a asp-controller="Profiles" asp-action="Show" asp-route-id="@Model.Id" class="btn btn-secondary">Înapoi</a>
+        </form>
+    </div>
+
+    <div class="col-md-6 mt-4 mt-md-0">
+        <h4>Cont</h4>
+        <p><strong>Username:</strong> @Model.UserName</p>
+        <p><strong>Email:</strong> @Model.Email</p>
+        @* Schimbarea parolei folosește pagina existentă din ASP.NET Core Identity *@
+        <a class="btn btn-outline-primary" asp-area="Identity" asp-page="/Account/Manage/ChangePassword">Schimbă parola</a>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

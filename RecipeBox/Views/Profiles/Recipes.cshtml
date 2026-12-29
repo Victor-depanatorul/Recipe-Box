@@ -1,0 +1,40 @@
+@model RecipeBox.Models.ApplicationUser
+@{
+    ViewBag.Title = "Rețetele utilizatorului";
+}
+
+<partial name="_ProfileMenu" model="Model" />
+
+@if (ViewBag.IsOwner == true)
+{
+    <a class="btn btn-primary mb-3" asp-controller="Recipes" asp-action="New">Adaugă rețetă</a>
+}
+
+@if (ViewBag.Recipes.Count == 0)
+{
+    <p class="text-muted">Nu există încă nicio rețetă publicată.</p>
+}
+
+<div class="row row-cols-1 row-cols-md-3 g-4">
+    @foreach (RecipeBox.Models.Recipe recipe in ViewBag.Recipes)
+    {
+        <div class="col">
+            <div class="card h-100">
+                <partial name="_RecipeInfo" model="recipe" />
+                <div class="card-footer bg-transparent d-flex flex-wrap gap-2">
+                    <a class="btn btn-success" asp-controller="Recipes" asp-action="Show" asp-route-id="@recipe.Id">Afișare rețetă</a>
+                    @* Editează și Șterge apar doar pentru autor; verificarea reală se face în RecipesController *@
+                    @if (ViewBag.IsOwner == true)
+                    {
+                        <a class="btn btn-primary" asp-controller="Recipes" asp-action="Edit" asp-route-id="@recipe.Id">Editează</a>
+                        @* Ștergerea se face prin POST; Tag Helper-ul <form> adaugă automat tokenul antiforgery *@
+                        <form method="post" asp-controller="Recipes" asp-action="Delete" asp-route-id="@recipe.Id"
+                              onsubmit="return confirm('Sigur vrei să ștergi rețeta? Acțiunea nu poate fi anulată.');">
+                            <button class="btn btn-danger" type="submit">Șterge rețeta</button>
+                        </form>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+</div>
