@@ -89,6 +89,11 @@ namespace RecipeBox.Areas.Identity.Pages.Account.Manage
             RequirePassword = await _userManager.HasPasswordAsync(user);
             if (RequirePassword)
             {
+                if (!ModelState.IsValid)
+                {
+                    return Page();
+                }
+
                 if (!await _userManager.CheckPasswordAsync(user, Input.Password))
                 {
                     ModelState.AddModelError(string.Empty, "Incorrect password.");
@@ -100,26 +105,62 @@ namespace RecipeBox.Areas.Identity.Pages.Account.Manage
 
             var files = await recipes.Select(r => new { r.ImageUrl, r.VideoUploadUrl }).ToListAsync();
 
-            using var tranzactie = await _context.Database.BeginTransactionAsync();
-            await recipes.ExecuteDeleteAsync();
-
-            await _context.Comments.Where(c => c.UserId == user.Id).ExecuteDeleteAsync();
-
-            var result = await _userManager.DeleteAsync(user);
             var userId = await _userManager.GetUserIdAsync(user);
-            if (!result.Succeeded)
+            var movedFiles = new List<string>();
+
+            try
             {
-                throw new InvalidOperationException($"Unexpected error occurred deleting user.");
+                using var tranzactie = await _context.Database.BeginTransactionAsync();
+                await recipes.ExecuteDeleteAsync();
+
+                await _context.Comments.Where(c => c.UserId == user.Id).ExecuteDeleteAsync();
+
+                var result = await _userManager.DeleteAsync(user);
+                if (!result.Succeeded)
+                {
+                    throw new InvalidOperationException($"Unexpected error occurred deleting user.");
+                }
+
+                // Fișierele se redenumesc înainte de commit: dacă unul este blocat, nu se șterge nimic
+                foreach (var path in files.SelectMany(f => new[] { f.ImageUrl, f.VideoUploadUrl }).Where(p => !string.IsNullOrEmpty(p)))
+                {
+                    var storagePath = Path.Combine(_env.WebRootPath, path.TrimStart('/'));
+                    if (System.IO.File.Exists(storagePath))
+                    {
+                        System.IO.File.Move(storagePath, storagePath + ".deleted", overwrite: true);
+                        movedFiles.Add(storagePath);
+                    }
+                }
+
+                await tranzactie.CommitAsync();
             }
-
-            await tranzactie.CommitAsync();
-
-            foreach (var path in files.SelectMany(f => new[] { f.ImageUrl, f.VideoUploadUrl }).Where(p => !string.IsNullOrEmpty(p)))
+            catch (Exception ex)
             {
-                System.IO.File.Delete(Path.Combine(_env.WebRootPath, path.TrimStart('/')));
+                // Tranzacția fără commit este anulată automat; aici fișierele revin la numele inițial
+                _logger.LogError(ex, "Deleting the account of user '{UserId}' failed.", userId);
+                foreach (var storagePath in movedFiles)
+                {
+                    System.IO.File.Move(storagePath + ".deleted", storagePath);
+                }
+
+                ModelState.AddModelError(string.Empty, "Contul nu a putut fi șters, iar datele tale au rămas neschimbate. Încearcă din nou.");
+                return Page();
             }
 
             await _signInManager.SignOutAsync();
+
+            foreach (var storagePath in movedFiles)
+            {
+                try
+                {
+                    System.IO.File.Delete(storagePath + ".deleted");
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Contul este deja șters și fișierul nu mai este accesibil pe site; rămâne doar de curățat de pe disc
+                    _logger.LogWarning(ex, "File '{Path}' could not be deleted.", storagePath + ".deleted");
+                }
+            }
 
             _logger.LogInformation("User with ID '{UserId}' deleted themselves.", userId);
 
