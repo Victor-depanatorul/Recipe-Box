@@ -10,25 +10,84 @@
 
 <h1 class="mb-3">Rețete</h1>
 
+@* Motorul de cautare *@
+<form method="get" asp-controller="Recipes" asp-action="Index">
+
+    <input type="hidden" name="sort"
+           value="@ViewBag.CurrentSort" />
+
+    <div class="input-group mb-3">
+
+        <input type="text"
+               class="form-control"
+               name="search"
+               placeholder="Caută după titlu, descriere, ingredient sau categorie"
+               aria-label="Caută rețete"
+               value="@ViewBag.SearchString" />
+
+        <select name="categoryId"
+                class="form-select"
+                aria-label="Categorie">
+
+            <option value="">Toate categoriile</option>
+
+            @foreach (var category in ViewBag.Categories)
+            {
+                <option value="@category.Value"
+                        selected="@(category.Value == ViewBag.CurrentCategoryId?.ToString())">
+                    @category.Text
+                </option>
+            }
+
+        </select>
+
+        <button type="submit" class="btn btn-outline-success">
+            Caută
+        </button>
+
+        <a class="btn btn-outline-secondary"
+           asp-controller="Recipes"
+           asp-action="Index"
+           asp-route-sort="@ViewBag.CurrentSort">
+            Resetează
+        </a>
+
+    </div>
+
+</form>
+
 <div class="mb-3">
     <a class="btn @(ViewBag.CurrentSort == "recent" ? "btn-primary" : "btn-outline-primary")"
        asp-controller="Recipes"
        asp-action="Index"
-       asp-route-sort="recent">
+       asp-route-sort="recent"
+       asp-route-search="@ViewBag.SearchString"
+       asp-route-categoryId="@ViewBag.CurrentCategoryId">
         Cele mai recente
     </a>
 
     <a class="btn @(ViewBag.CurrentSort == "popular" ? "btn-primary" : "btn-outline-primary")"
        asp-controller="Recipes"
        asp-action="Index"
-       asp-route-sort="popular">
+       asp-route-sort="popular"
+       asp-route-search="@ViewBag.SearchString"
+       asp-route-categoryId="@ViewBag.CurrentCategoryId">
         Cele mai populare
     </a>
 </div>
 
 @if (ViewBag.Recipes.Count == 0)
 {
-    <p class="text-muted">Nu există încă nicio rețetă.</p>
+    @if (ViewBag.SearchString != "" || ViewBag.CurrentCategoryId != null)
+    {
+        <p class="text-muted">
+            Nu au fost găsite rețete care să corespundă criteriilor de căutare.
+        </p>
+    }
+    else
+    {
+        <p class="text-muted">Nu există încă nicio rețetă.</p>
+    }
 }
 
 <div class="row row-cols-1 row-cols-md-3 g-4">
@@ -53,6 +112,8 @@
                               asp-route-id="@recipe.Id"
                               asp-route-sort="@ViewBag.CurrentSort"
                               asp-route-page="@ViewBag.CurrentPage"
+                              asp-route-search="@ViewBag.SearchString"
+                              asp-route-categoryId="@ViewBag.CurrentCategoryId"
                               class="d-inline">
 
                             @if (hasVoted)
@@ -86,7 +147,9 @@
                     <a class="page-link"
                        asp-action="Index"
                        asp-route-page="@(ViewBag.CurrentPage - 1)"
-                       asp-route-sort="@ViewBag.CurrentSort">
+                       asp-route-sort="@ViewBag.CurrentSort"
+                       asp-route-search="@ViewBag.SearchString"
+                       asp-route-categoryId="@ViewBag.CurrentCategoryId">
                         Anterior
                     </a>
                 </li>
@@ -98,7 +161,9 @@
                     <a class="page-link"
                        asp-action="Index"
                        asp-route-page="@i"
-                       asp-route-sort="@ViewBag.CurrentSort">
+                       asp-route-sort="@ViewBag.CurrentSort"
+                       asp-route-search="@ViewBag.SearchString"
+                       asp-route-categoryId="@ViewBag.CurrentCategoryId">
                         @i
                     </a>
                 </li>
@@ -110,7 +175,9 @@
                     <a class="page-link"
                        asp-action="Index"
                        asp-route-page="@(ViewBag.CurrentPage + 1)"
-                       asp-route-sort="@ViewBag.CurrentSort">
+                       asp-route-sort="@ViewBag.CurrentSort"
+                       asp-route-search="@ViewBag.SearchString"
+                       asp-route-categoryId="@ViewBag.CurrentCategoryId">
                         Următor
                     </a>
                 </li>
