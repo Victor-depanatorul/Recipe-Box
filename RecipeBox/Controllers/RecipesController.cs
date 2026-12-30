@@ -3,9 +3,10 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
-using Microsoft.EntityFrameworkCore; // pentru ToListAsync(), FirstOrDefaultAsync() etc.
+using Microsoft.EntityFrameworkCore;
 using RecipeBox.Data;
 using RecipeBox.Models;
+using RecipeBox.Services;
 
 namespace RecipeBox.Controllers
 {
@@ -19,11 +20,67 @@ namespace RecipeBox.Controllers
         // UserManager oferă id-ul utilizatorului autentificat: _userManager.GetUserId(User)
         private readonly UserManager<ApplicationUser> _userManager;
 
-        public RecipesController(ApplicationDbContext context, IWebHostEnvironment env, UserManager<ApplicationUser> userManager)
+        // Serviciul AI pentru sugerarea tag-urilor și categoriilor
+        private readonly IRecipeSuggestionService _recipeSuggestionService;
+
+        public RecipesController(
+            ApplicationDbContext context,
+            IWebHostEnvironment env,
+            UserManager<ApplicationUser> userManager,
+            IRecipeSuggestionService recipeSuggestionService)
         {
             db = context;
             _env = env;
             _userManager = userManager;
+            _recipeSuggestionService = recipeSuggestionService;
+        }
+
+        // Sugerează tag-uri și categorii folosind serviciul AI
+        [HttpPost]
+        [Authorize(Roles = "User,Admin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SuggestTags(
+            [FromForm] string? title,
+            [FromForm] string? ingredients)
+        {
+            if (string.IsNullOrWhiteSpace(title) ||
+                string.IsNullOrWhiteSpace(ingredients))
+            {
+                return BadRequest(new
+                {
+                    message = "Completează titlul și lista de ingrediente."
+                });
+            }
+
+            title = title.Trim();
+            ingredients = ingredients.Trim();
+
+            if (title.Length > 200 || ingredients.Length > 10000)
+            {
+                return BadRequest(new
+                {
+                    message = "Titlul sau lista de ingrediente este prea lungă."
+                });
+            }
+
+            var categories = await db.Categories
+                .AsNoTracking()
+                .ToDictionaryAsync(c => c.Id, c => c.Name);
+
+            var result = await _recipeSuggestionService.SuggestAsync(
+                title,
+                ingredients,
+                categories);
+
+            if (result == null)
+            {
+                return StatusCode(503, new
+                {
+                    message = "Sugestiile AI nu sunt disponibile momentan. Încearcă din nou mai târziu."
+                });
+            }
+
+            return Json(result);
         }
 
         // Afișarea tuturor rețetelor, cele mai recente primele, împreună cu categoria fiecăreia
@@ -145,6 +202,8 @@ namespace RecipeBox.Controllers
                                      .Include(r => r.Category)
                                      .Include(r => r.User)
                                      .Include(r => r.Votes)
+                                     .Include(r => r.RecipeTags)
+                                        .ThenInclude(rt => rt.Tag)
                                      .Include(r => r.Ingredients.OrderBy(i => i.Id))
                                      // comentariile rețetei, fiecare cu autorul lui
                                      .Include(r => r.Comments.OrderByDescending(c => c.CreatedAt))
@@ -190,7 +249,7 @@ namespace RecipeBox.Controllers
         [RequestSizeLimit(MaxVideoSize + MaxImageSize)]
         [Authorize(Roles = "User,Admin")]
         public async Task<IActionResult> New(
-        [Bind("Title,Description,PrepTimeMinutes,Servings,CategoryId,VideoEmbedUrl,IngredientsText")] Recipe recipe,
+        [Bind("Title,Description,PrepTimeMinutes,Servings,CategoryId,VideoEmbedUrl,IngredientsText,TagsText")] Recipe recipe,
         IFormFile? Image, IFormFile? Video)
         {
             // Autorul se preia din contul autentificat, niciodată din formular:
@@ -203,6 +262,8 @@ namespace RecipeBox.Controllers
             recipe.CreatedAt = DateTime.Now;
 
             recipe.Ingredients = ParseIngredients(recipe.IngredientsText);
+            var tagNames = ParseTags(recipe.TagsText);
+
             ValidateFiles(Image, Video);
             ValidateEmbed(recipe.VideoEmbedUrl);
 
@@ -210,6 +271,8 @@ namespace RecipeBox.Controllers
 
             if (ModelState.IsValid)
             {
+                await SyncRecipeTagsAsync(recipe, tagNames);
+
                 recipe.ImageUrl = await SaveFile(Image, "images");
                 recipe.VideoUploadUrl = await SaveFile(Video, "videos");
                 recipe.VideoEmbedUrl = ToEmbedUrl(recipe.VideoEmbedUrl);
@@ -240,8 +303,10 @@ namespace RecipeBox.Controllers
             }
 
             var recipe = await db.Recipes
-                                 .Include(r => r.Ingredients.OrderBy(i => i.Id))
-                                 .FirstOrDefaultAsync(r => r.Id == id);
+                     .Include(r => r.Ingredients.OrderBy(i => i.Id))
+                     .Include(r => r.RecipeTags)
+                         .ThenInclude(rt => rt.Tag)
+                     .FirstOrDefaultAsync(r => r.Id == id);
             if (recipe == null)
             {
                 return NotFound();
@@ -254,6 +319,12 @@ namespace RecipeBox.Controllers
 
             // Ingredientele din baza de date devin din nou text, câte unul pe rând
             recipe.IngredientsText = string.Join("\n", recipe.Ingredients.Select(i => i.Description));
+            // Tag-urile din baza de date devin text separat prin virgulă
+            recipe.TagsText = string.Join(", ",
+                recipe.RecipeTags
+                    .Where(rt => rt.Tag != null)
+                    .Select(rt => rt.Tag!.Name)
+                    .OrderBy(name => name));
             recipe.Categ = await GetAllCategories();
             return View(recipe);
         }
@@ -267,7 +338,7 @@ namespace RecipeBox.Controllers
         [RequestSizeLimit(MaxVideoSize + MaxImageSize)]
         [Authorize(Roles = "User,Admin")]
         public async Task<IActionResult> Edit(int id,
-            [Bind("Id,Title,Description,PrepTimeMinutes,Servings,CategoryId,VideoEmbedUrl,IngredientsText")] Recipe recipe,
+            [Bind("Id,Title,Description,PrepTimeMinutes,Servings,CategoryId,VideoEmbedUrl,IngredientsText,TagsText")] Recipe recipe,
             IFormFile? Image, IFormFile? Video, bool RemoveImage, bool RemoveVideo)
         {
             if (id != recipe.Id)
@@ -276,8 +347,10 @@ namespace RecipeBox.Controllers
             }
 
             var recipeToUpdate = await db.Recipes
-                                         .Include(r => r.Ingredients)
-                                         .FirstOrDefaultAsync(r => r.Id == id);
+                             .Include(r => r.Ingredients)
+                             .Include(r => r.RecipeTags)
+                                 .ThenInclude(rt => rt.Tag)
+                             .FirstOrDefaultAsync(r => r.Id == id);
             if (recipeToUpdate == null)
             {
                 return NotFound();
@@ -290,6 +363,7 @@ namespace RecipeBox.Controllers
             }
 
             var ingredients = ParseIngredients(recipe.IngredientsText);
+            var tagNames = ParseTags(recipe.TagsText);
             ValidateFiles(Image, Video);
             ValidateEmbed(recipe.VideoEmbedUrl);
 
@@ -309,6 +383,9 @@ namespace RecipeBox.Controllers
                 // Ingredientele vechi se înlocuiesc; EF le șterge pe cele scoase din listă
                 recipeToUpdate.Ingredients.Clear();
                 recipeToUpdate.Ingredients.AddRange(ingredients);
+
+                // Actualizăm asocierile dintre rețetă și tag-uri
+                await SyncRecipeTagsAsync(recipeToUpdate, tagNames);
 
                 // Fișier nou => îl înlocuiește pe cel vechi
                 // Checkbox bifat fără fișier nou => rețeta rămâne fără fișier (SaveFile întoarce null)
@@ -507,6 +584,104 @@ namespace RecipeBox.Controllers
             }
 
             return ingredients;
+        }
+
+        // Transformă tag-urile din formular într-o listă de denumiri unice
+        private List<string> ParseTags(string? text)
+        {
+            List<string> tags = (text ?? string.Empty)
+                .Split(',', StringSplitOptions.RemoveEmptyEntries |
+                            StringSplitOptions.TrimEntries)
+                .Select(tag => tag.ToLowerInvariant())
+                .Distinct()
+                .ToList();
+
+            if (tags.Any(tag => tag.Length > 50))
+            {
+                ModelState.AddModelError(
+                    nameof(Recipe.TagsText),
+                    "Un tag poate avea maxim 50 de caractere.");
+            }
+
+            return tags;
+        }
+
+        private async Task<List<Tag>> GetOrCreateTagsAsync(
+            List<string> tagNames)
+        {
+            var tags = new List<Tag>();
+
+            foreach (var name in tagNames)
+            {
+                // Verificăm mai întâi entitățile deja urmărite de EF Core
+                var tag = db.Tags.Local
+                    .FirstOrDefault(t => t.Name == name);
+
+                // Căutăm tag-ul în baza de date
+                if (tag == null)
+                {
+                    tag = await db.Tags
+                        .FirstOrDefaultAsync(t => t.Name == name);
+                }
+
+                // Dacă nu există, pregătim un tag nou
+                if (tag == null)
+                {
+                    tag = new Tag
+                    {
+                        Name = name
+                    };
+
+                    db.Tags.Add(tag);
+                }
+
+                if (!tags.Contains(tag))
+                {
+                    tags.Add(tag);
+                }
+            }
+
+            return tags;
+        }
+
+        private async Task SyncRecipeTagsAsync(
+            Recipe recipe,
+            List<string> tagNames)
+        {
+            var tags = await GetOrCreateTagsAsync(tagNames);
+
+            var existingTagIds = tags
+                .Where(t => t.Id != 0)
+                .Select(t => t.Id)
+                .ToHashSet();
+
+            // Eliminăm asocierile către tag-urile care nu mai sunt selectate
+            var associationsToRemove = recipe.RecipeTags
+                .Where(rt => !existingTagIds.Contains(rt.TagId))
+                .ToList();
+
+            foreach (var association in associationsToRemove)
+            {
+                recipe.RecipeTags.Remove(association);
+                db.RecipeTags.Remove(association);
+            }
+
+            // Adăugăm doar asocierile care nu există deja
+            foreach (var tag in tags)
+            {
+                bool alreadyAssociated = recipe.RecipeTags.Any(rt =>
+                    rt.Tag == tag ||
+                    (tag.Id != 0 && rt.TagId == tag.Id));
+
+                if (!alreadyAssociated)
+                {
+                    recipe.RecipeTags.Add(new RecipeTag
+                    {
+                        Recipe = recipe,
+                        Tag = tag
+                    });
+                }
+            }
         }
 
         // Verificăm extensia și dimensiunea fișierelor încărcate
