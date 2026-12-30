@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using RecipeBox.Data;
 using RecipeBox.Models;
 using Microsoft.AspNetCore.Mvc;
+using RecipeBox.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -17,6 +18,11 @@ builder.Services.AddDefaultIdentity<ApplicationUser>(options => options.SignIn.R
     .AddEntityFrameworkStores<ApplicationDbContext>();
 
 builder.Services.AddControllersWithViews(options => options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()));
+
+// Înregistrarea serviciului AI pentru sugestii de rețete
+builder.Services.AddHttpClient<
+    IRecipeSuggestionService,
+    RecipeSuggestionService>();
 
 var app = builder.Build();
 

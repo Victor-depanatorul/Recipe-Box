@@ -60,11 +60,20 @@ namespace RecipeBox.Models
         public virtual ICollection<Vote> Votes { get; set; }
             = new List<Vote>();
 
+        // O rețetă poate avea mai multe tag-uri
+        public virtual ICollection<RecipeTag> RecipeTags { get; set; } = [];
+
         // Doar pentru formular (nu e coloană în DB): un ingredient pe rând; controller-ul îl transformă în Ingredients
         [NotMapped]
         [Required(ErrorMessage = "Lista de ingrediente este obligatorie.")]
         [Display(Name = "Ingrediente (câte unul pe rând)")]
         public string IngredientsText { get; set; } = string.Empty;
+
+        // Tag-urile introduse sau acceptate în formular
+        [NotMapped]
+        [StringLength(500, ErrorMessage = "Lista de tag-uri poate avea maxim 500 de caractere.")]
+        [Display(Name = "Tag-uri")]
+        public string? TagsText { get; set; }
 
         // Lista categoriilor pentru dropdown-ul din formular (nu e coloană în DB)
         [NotMapped]

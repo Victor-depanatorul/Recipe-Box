@@ -12,6 +12,8 @@ namespace RecipeBox.Data
         public DbSet<Ingredient> Ingredients { get; set; }
         public DbSet<Comment> Comments { get; set; }
         public DbSet<Vote> Votes { get; set; }
+        public DbSet<Tag> Tags { get; set; }
+        public DbSet<RecipeTag> RecipeTags { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -47,6 +49,27 @@ namespace RecipeBox.Data
                 .HasOne(v => v.Recipe)
                 .WithMany(r => r.Votes)
                 .HasForeignKey(v => v.RecipeId);
+
+            // Numele unui tag trebuie să fie unic
+            builder.Entity<Tag>()
+                .HasIndex(t => t.Name)
+                .IsUnique();
+
+            // Definirea cheii primare compuse pentru RecipeTag
+            builder.Entity<RecipeTag>()
+                .HasKey(rt => new { rt.RecipeId, rt.TagId });
+
+            // Relația dintre RecipeTag și Recipe
+            builder.Entity<RecipeTag>()
+                .HasOne(rt => rt.Recipe)
+                .WithMany(r => r.RecipeTags)
+                .HasForeignKey(rt => rt.RecipeId);
+
+            // Relația dintre RecipeTag și Tag
+            builder.Entity<RecipeTag>()
+                .HasOne(rt => rt.Tag)
+                .WithMany(t => t.RecipeTags)
+                .HasForeignKey(rt => rt.TagId);
         }
     }
 }

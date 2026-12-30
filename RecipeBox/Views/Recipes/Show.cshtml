@@ -12,6 +12,22 @@
     <partial name="_RecipeInfo" model="Model" />
 </div>
 
+@if (Model.RecipeTags.Any(rt => rt.Tag != null))
+{
+    <div class="mb-3">
+        <h5>Tag-uri</h5>
+
+        @foreach (var recipeTag in Model.RecipeTags
+            .Where(rt => rt.Tag != null)
+            .OrderBy(rt => rt.Tag!.Name))
+        {
+            <span class="badge bg-secondary me-1">
+                @(recipeTag.Tag!.Name)
+            </span>
+        }
+    </div>
+}
+
 <div class="row">
     <div class="col-md-4">
         <h4>Ingrediente</h4>
