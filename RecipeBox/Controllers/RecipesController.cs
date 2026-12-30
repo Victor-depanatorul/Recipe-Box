@@ -27,7 +27,10 @@ namespace RecipeBox.Controllers
         }
 
         // Afișarea tuturor rețetelor, cele mai recente primele, împreună cu categoria fiecăreia
-        public async Task<IActionResult> Index(string sort = "recent", int page = 1)
+        public async Task<IActionResult> Index(
+            string sort = "recent",
+            int page = 1,
+            int? categoryId = null)
         {
             int pageSize = 6;
 
@@ -38,17 +41,53 @@ namespace RecipeBox.Controllers
             }
 
             // Construirea interogarii
-            var recipes = db.Recipes
-                            .Include(r => r.Category)
-                            .Include(r => r.User)
-                            .Include(r => r.Votes);
+            IQueryable<Recipe> recipes = db.Recipes
+                                .Include(r => r.Category)
+                                .Include(r => r.User)
+                                .Include(r => r.Votes);
+
+            // Preluarea textului cautat din URL
+            var search = HttpContext.Request.Query["search"].ToString().Trim();
+
+            // Motorul de cautare
+            if (search != "")
+            {
+                // Cautare dupa titlu, descriere si categorie
+                List<int> recipeIds = await db.Recipes
+                    .Where(r => r.Title.Contains(search)
+                             || r.Description.Contains(search)
+                             || (r.Category != null &&
+                                 r.Category.Name.Contains(search)))
+                    .Select(r => r.Id)
+                    .ToListAsync();
+
+                // Cautare dupa ingrediente
+                List<int> recipeIdsOfIngredients = await db.Ingredients
+                    .Where(i => i.Description.Contains(search))
+                    .Select(i => i.RecipeId)
+                    .ToListAsync();
+
+                // Reunirea rezultatelor fara duplicate
+                List<int> mergedIds = recipeIds
+                    .Union(recipeIdsOfIngredients)
+                    .ToList();
+
+                // Filtrarea retetelor dupa rezultatele cautarii
+                recipes = recipes.Where(r => mergedIds.Contains(r.Id));
+            }
+
+            // Filtrarea dupa categoria selectata
+            if (categoryId != null)
+            {
+                recipes = recipes.Where(r => r.CategoryId == categoryId);
+            }
 
             // Calcularea numarului total de pagini
             int totalRecipes = await recipes.CountAsync();
             int totalPages = (int)Math.Ceiling((double)totalRecipes / pageSize);
 
             // Validarea numarului paginii
-            if (page < 1)
+            if (page < 1 || totalPages == 0)
             {
                 page = 1;
             }
@@ -83,6 +122,11 @@ namespace RecipeBox.Controllers
             ViewBag.TotalPages = totalPages;
             ViewBag.CurrentSort = sort;
             ViewBag.CurrentUserId = _userManager.GetUserId(User);
+
+            // Informatii necesare motorului de cautare
+            ViewBag.SearchString = search;
+            ViewBag.CurrentCategoryId = categoryId;
+            ViewBag.Categories = await GetAllCategories();
 
             // Mesajul trimis prin TempData din New, Edit sau Delete
             if (TempData.ContainsKey("message"))
@@ -316,12 +360,12 @@ namespace RecipeBox.Controllers
         }
 
         // Doar autorul rețetei (sau un administrator) o poate edita sau șterge
-         private bool CanEdit(Recipe recipe)
+        private bool CanEdit(Recipe recipe)
         {
             return recipe.UserId != null && recipe.UserId == _userManager.GetUserId(User);
 
         }
-        
+
         private bool CanDelete(Recipe recipe)
         {
             return CanEdit(recipe) || User.IsInRole("Admin");
@@ -369,7 +413,12 @@ namespace RecipeBox.Controllers
         [HttpPost]
         [ValidateAntiForgeryToken]
         [Authorize(Roles = "User,Admin")]
-        public async Task<IActionResult> ToggleVote(int id, string sort = "recent", int page = 1)
+        public async Task<IActionResult> ToggleVote(
+            int id,
+            string sort = "recent",
+            int page = 1,
+            string? search = null,
+            int? categoryId = null)
         {
             var userId = _userManager.GetUserId(User);
 
@@ -407,7 +456,13 @@ namespace RecipeBox.Controllers
 
             await db.SaveChangesAsync();
 
-            return RedirectToAction("Index", new { sort = sort, page = page });
+            return RedirectToAction("Index", new
+            {
+                sort = sort,
+                page = page,
+                search = search,
+                categoryId = categoryId
+            });
         }
 
         // Lista categoriilor pentru dropdown-ul din formular
@@ -556,7 +611,7 @@ namespace RecipeBox.Controllers
 
         private async Task ValidateCategory(int? categoryId)
         {
-            if(categoryId != null && !await db.Categories.AnyAsync(c => c.Id == categoryId))
+            if (categoryId != null && !await db.Categories.AnyAsync(c => c.Id == categoryId))
             {
                 ModelState.AddModelError(nameof(Recipe.CategoryId), "Categoria aleasă nu există.");
             }
